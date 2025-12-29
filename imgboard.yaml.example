@@ -1,0 +1,17 @@
+# ImgBoard Configuration File
+# Copy this file to imgboard.yaml and modify as needed
+
+# Server port (with or without colon prefix)
+port: "8080"
+
+# Root directory to scan for images
+# Set to empty string "" or omit this field to use the directory containing the imgboard binary
+# Example: rootPath: "/path/to/your/photos"
+rootPath: ""
+
+# Enable debug mode for verbose logging
+debug: false
+
+# Show image information in preview mode
+# Default is false (hidden). Set to true to show filename and image count
+showImageName: false

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ImgBoard - Image Gallery</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .album-card {
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .album-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+        }
+        .image-thumbnail {
+            transition: transform 0.2s;
+        }
+        .image-thumbnail:hover {
+            transform: scale(1.05);
+        }
+        .modal {
+            backdrop-filter: blur(5px);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <!-- Main Container -->
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="mb-8">
+            <h1 class="text-4xl font-bold text-center text-gray-800 mb-2">
+                ImgBoard Gallery
+            </h1>
+            <p class="text-center text-gray-600">
+                <span id="subtitle">Loading...</span>
+            </p>
+        </div>
+
+        <!-- Breadcrumb -->
+        <div id="breadcrumb" class="mb-6 hidden">
+            <nav class="flex" aria-label="Breadcrumb">
+                <ol class="inline-flex items-center space-x-1 md:space-x-3">
+                    <li class="inline-flex items-center">
+                        <a href="#" onclick="showAlbums(); return false;"
+                           class="inline-flex items-center text-sm font-medium text-gray-700 hover:text-blue-600">
+                            <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                                <path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"></path>
+                            </svg>
+                            Albums
+                        </a>
+                    </li>
+                    <li id="currentAlbum">
+                        <div class="flex items-center">
+                            <svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"></path>
+                            </svg>
+                            <span class="ml-1 text-sm font-medium text-gray-500 md:ml-2"></span>
+                        </div>
+                    </li>
+                </ol>
+            </nav>
+        </div>
+
+        <!-- Albums Grid -->
+        <div id="albumsView" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <!-- Albums will be loaded here -->
+        </div>
+
+        <!-- Images Grid -->
+        <div id="imagesView" class="hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+            <!-- Images will be loaded here -->
+        </div>
+    </div>
+
+    <!-- Image Preview Modal -->
+    <div id="imageModal" class="modal hidden fixed inset-0 bg-black bg-opacity-75 z-50 flex items-center justify-center p-4">
+        <div class="relative max-w-7xl max-h-full">
+            <!-- Close Button -->
+            <button onclick="closeModal()"
+                    class="absolute top-4 right-4 text-white hover:text-gray-300 z-10">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+            </button>
+
+            <!-- Previous Button -->
+            <button onclick="previousImage()"
+                    class="absolute left-4 top-1/2 transform -translate-y-1/2 text-white hover:text-gray-300 z-10">
+                <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+                </svg>
+            </button>
+
+            <!-- Next Button -->
+            <button onclick="nextImage()"
+                    class="absolute right-4 top-1/2 transform -translate-y-1/2 text-white hover:text-gray-300 z-10">
+                <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                </svg>
+            </button>
+
+            <!-- Image -->
+            <img id="modalImage" src="" alt="" class="max-w-full max-h-screen object-contain">
+
+            <!-- Image Info -->
+            <div id="imageInfoContainer" class="absolute bottom-4 left-4 right-4 text-white text-center bg-black bg-opacity-50 p-2 rounded">
+                <span id="imageInfo"></span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentAlbums = [];
+        let currentImages = [];
+        let currentImageIndex = 0;
+        let currentAlbumPath = '';
+        let appConfig = { showImageName: true }; // Default value
+
+        // Load config and albums on page load
+        window.addEventListener('DOMContentLoaded', async () => {
+            await loadConfig();
+            showAlbums();
+        });
+
+        // Load configuration from server
+        async function loadConfig() {
+            try {
+                const response = await fetch('/api/config');
+                const data = await response.json();
+                appConfig = data;
+            } catch (error) {
+                console.error('Failed to load config:', error);
+            }
+        }
+
+        // Show albums view
+        async function showAlbums() {
+            try {
+                const response = await fetch('/api/albums');
+                const data = await response.json();
+                currentAlbums = data.albums || [];
+
+                document.getElementById('subtitle').textContent = `${data.total} albums found`;
+                document.getElementById('breadcrumb').classList.add('hidden');
+                document.getElementById('albumsView').classList.remove('hidden');
+                document.getElementById('imagesView').classList.add('hidden');
+
+                const albumsView = document.getElementById('albumsView');
+                albumsView.innerHTML = '';
+
+                if (currentAlbums.length === 0) {
+                    albumsView.innerHTML = '<div class="col-span-full text-center text-gray-500">No albums found</div>';
+                    return;
+                }
+
+                currentAlbums.forEach(album => {
+                    const card = document.createElement('div');
+                    card.className = 'album-card bg-white rounded-lg shadow-md overflow-hidden cursor-pointer';
+                    card.onclick = () => showAlbumImages(album.subPath, album.name);
+                    card.innerHTML = `
+                        <div class="aspect-video bg-gray-200 flex items-center justify-center overflow-hidden">
+                            <img src="${album.cover}" alt="${album.name}"
+                                 class="w-full h-full object-cover"
+                                 onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22%3E%3Ctext x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22%23999%22%3ENo Image%3C/text%3E%3C/svg%3E'">
+                        </div>
+                        <div class="p-4">
+                            <h3 class="font-semibold text-lg text-gray-800 mb-1 truncate" title="${album.name}">
+                                ${album.name}
+                            </h3>
+                            <p class="text-sm text-gray-600">
+                                ${album.count} images
+                            </p>
+                        </div>
+                    `;
+                    albumsView.appendChild(card);
+                });
+            } catch (error) {
+                console.error('Failed to load albums:', error);
+                document.getElementById('subtitle').textContent = 'Failed to load albums';
+            }
+        }
+
+        // Show images in an album
+        async function showAlbumImages(albumPath, albumName) {
+            try {
+                currentAlbumPath = albumPath;
+                const response = await fetch(`/api/albums/${encodeURIComponent(albumPath)}`);
+                const data = await response.json();
+                currentImages = data.images || [];
+
+                document.getElementById('breadcrumb').classList.remove('hidden');
+                document.getElementById('currentAlbum').querySelector('span').textContent = albumName;
+                document.getElementById('albumsView').classList.add('hidden');
+                document.getElementById('imagesView').classList.remove('hidden');
+
+                const imagesView = document.getElementById('imagesView');
+                imagesView.innerHTML = '';
+
+                if (currentImages.length === 0) {
+                    imagesView.innerHTML = '<div class="col-span-full text-center text-gray-500">No images found</div>';
+                    return;
+                }
+
+                currentImages.forEach((image, index) => {
+                    const card = document.createElement('div');
+                    card.className = 'image-thumbnail bg-white rounded-lg shadow-md overflow-hidden cursor-pointer';
+                    card.onclick = () => openModal(index);
+                    card.innerHTML = `
+                        <div class="aspect-square bg-gray-200 flex items-center justify-center overflow-hidden">
+                            <img src="${image.url}" alt="${image.name}"
+                                 class="w-full h-full object-cover"
+                                 loading="lazy">
+                        </div>
+                        <div class="p-2">
+                            <p class="text-xs text-gray-600 truncate" title="${image.name}">
+                                ${image.name}
+                            </p>
+                        </div>
+                    `;
+                    imagesView.appendChild(card);
+                });
+            } catch (error) {
+                console.error('Failed to load album images:', error);
+            }
+        }
+
+        // Open image modal
+        function openModal(index) {
+            currentImageIndex = index;
+            updateModalImage();
+            document.getElementById('imageModal').classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+        }
+
+        // Close modal
+        function closeModal() {
+            document.getElementById('imageModal').classList.add('hidden');
+            document.body.style.overflow = 'auto';
+        }
+
+        // Show previous image
+        function previousImage() {
+            currentImageIndex = (currentImageIndex - 1 + currentImages.length) % currentImages.length;
+            updateModalImage();
+        }
+
+        // Show next image
+        function nextImage() {
+            currentImageIndex = (currentImageIndex + 1) % currentImages.length;
+            updateModalImage();
+        }
+
+        // Update modal image
+        function updateModalImage() {
+            const image = currentImages[currentImageIndex];
+            document.getElementById('modalImage').src = image.url;
+
+            // Show or hide image info based on configuration
+            const imageInfoContainer = document.getElementById('imageInfoContainer');
+            const imageInfoElement = document.getElementById('imageInfo');
+
+            if (appConfig.showImageName) {
+                imageInfoContainer.classList.remove('hidden');
+                imageInfoElement.textContent = `${image.name} (${currentImageIndex + 1} / ${currentImages.length})`;
+            } else {
+                imageInfoContainer.classList.add('hidden');
+            }
+        }
+
+        // Keyboard navigation
+        document.addEventListener('keydown', (e) => {
+            const modal = document.getElementById('imageModal');
+            if (!modal.classList.contains('hidden')) {
+                if (e.key === 'Escape') closeModal();
+                if (e.key === 'ArrowLeft') previousImage();
+                if (e.key === 'ArrowRight') nextImage();
+            }
+        });
+
+        // Close modal when clicking outside the image
+        document.getElementById('imageModal').addEventListener('click', (e) => {
+            if (e.target.id === 'imageModal') {
+                closeModal();
+            }
+        });
+    </script>
+</body>
+</html>
